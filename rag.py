@@ -3,7 +3,7 @@
 LLM provider is chosen from env/secrets: ANTHROPIC_API_KEY or OPENAI_API_KEY (or GROQ via OPENAI_BASE_URL).
 With no key the bot still works in extractive mode (returns the best retrieved passages).
 """
-import json, os, re, pickle
+import json, os, re, pickle, sys
 from pathlib import Path
 import numpy as np
 
@@ -164,21 +164,29 @@ Answer ONLY from the numbered CONTEXT passages. Rules:
 
 
 def llm_complete(system, messages, max_tokens=700):
-    """Return (text, provider) or (None, None) when no key configured."""
+    """Return (text, provider), or (None, None) when no key is configured or the LLM call fails."""
     ak, ok = os.getenv("ANTHROPIC_API_KEY"), os.getenv("OPENAI_API_KEY")
-    if ak:
-        import anthropic
-        c = anthropic.Anthropic(api_key=ak, base_url=os.getenv("ANTHROPIC_API_BASE") or None)
-        m = os.getenv("LLM_MODEL", "claude-haiku-4-5")
-        r = c.messages.create(model=m, max_tokens=max_tokens, temperature=0, system=system, messages=messages)
-        return r.content[0].text, f"anthropic:{m}"
-    if ok:
-        from openai import OpenAI
-        c = OpenAI(api_key=ok, base_url=os.getenv("OPENAI_BASE_URL") or None)
-        m = os.getenv("LLM_MODEL", "gpt-4o-mini")
-        r = c.chat.completions.create(model=m, max_tokens=max_tokens, temperature=0,
-                                      messages=[{"role": "system", "content": system}] + messages)
-        return r.choices[0].message.content, f"openai:{m}"
+    try:
+        if ak:
+            import anthropic
+            c = anthropic.Anthropic(api_key=ak, base_url=os.getenv("ANTHROPIC_API_BASE") or None)
+            m = os.getenv("LLM_MODEL", "claude-haiku-4-5")
+            kw = dict(model=m, max_tokens=max_tokens, system=system, messages=messages)
+            try:
+                r = c.messages.create(temperature=0, **kw)
+            except TypeError:  # newer SDK versions no longer accept temperature
+                r = c.messages.create(**kw)
+            return r.content[0].text, f"anthropic:{m}"
+        if ok:
+            from openai import OpenAI
+            c = OpenAI(api_key=ok, base_url=os.getenv("OPENAI_BASE_URL") or None)
+            m = os.getenv("LLM_MODEL", "gpt-4o-mini")
+            r = c.chat.completions.create(model=m, max_tokens=max_tokens, temperature=0,
+                                          messages=[{"role": "system", "content": system}] + messages)
+            return r.choices[0].message.content, f"openai:{m}"
+    except Exception as e:
+        # Bad key, no credit, rate limit or network error: log it and let the caller fall back to extractive mode
+        print(f"[llm_complete] {type(e).__name__}: {e}", file=sys.stderr)
     return None, None
 
 
@@ -209,7 +217,7 @@ class Bot:
         msgs.append({"role": "user", "content": f"CONTEXT:\n{ctx}\n\nQUESTION: {q}"})
         ans, prov = llm_complete(SYSTEM, msgs)
         if ans is None:  # extractive fallback
-            ans = "_(No LLM key configured - showing the most relevant passages.)_\n\n" + "\n\n".join(
+            ans = "_(The answer model is unavailable right now, so here are the most relevant passages from the program website.)_\n\n" + "\n\n".join(
                 f"**{h['heading']}**\n{h['text'].split(chr(10), 1)[1][:1000]}" for h in hits[:2])
             prov = "extractive"
         if prov != "extractive" and NOT_FOUND.search(ans[:200]):
