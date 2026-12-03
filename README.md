@@ -53,7 +53,7 @@ adsbot/
 │   └── dsi_logo.svg    # Logo used in the UI header
 ├── data/
 │   ├── pages.jsonl         # Crawled pages: url, title, sections
-│   ├── chunks.json         # 500 chunks with metadata
+│   ├── chunks.json         # 502 chunks with metadata
 │   ├── faiss.index         # Dense vector index
 │   └── eval_results.json   # Latest evaluation output
 └── .streamlit/
@@ -106,7 +106,7 @@ Notes and limitations:
 - Answer recall was 0.87 on the first run and 0.90 after a prompt revision (state both in-person and online rules) and after the gold keys accepted equivalent phrasings such as "1-2 months". MRR rose from 0.77 to 0.82 only because those gold alternatives count more passages as relevant; Hit@k did not change. A second revision (answer yes/no questions directly, then add the relevant condition) left every score unchanged.
 - Small test set, and the system was tuned on it, so the numbers are optimistic.
 - Answer recall is a keyword match, which is crude: correct answers phrased differently can be undercounted.
-- Several site details change over time; re-crawl before relying on the data.
+- Several site details change over time. The data was last re-crawled on 2026-12-03 (29 pages, 502 chunks; retrieval scores unchanged, e.g. "Immersion Weekend" is now "Immersion Days"); re-crawl before relying on it.
 - The website itself contains an odd TOEFL line ("102 prior or 5 current"), which the bot returns as written.
 
 Re-run the evaluation:
